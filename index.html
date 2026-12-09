@@ -453,7 +453,7 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:30px 0 40px}
 /* ───────── 기본 설정 ─────────
    깃허브에 올릴 때 아래 주소를 채워 두면 모든 기기에서 바로 드라이브 업로드가 돼요.
    비워 두면 ⚙️ 선생님 설정에서 기기마다 넣을 수 있어요. */
-const DEFAULT_GAS_URL = 'https://script.google.com/a/macros/cap89.com/s/AKfycbwN0xnPr2nWkQUZqui9sHBaCXtHAfPbzl617XcC1dbKGonn60JRm6F9Awr9VSdJnocPhg/exec';
+const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbwN0xnPr2nWkQUZqui9sHBaCXtHAfPbzl617XcC1dbKGonn60JRm6F9Awr9VSdJnocPhg/exec';
 
 /* ───────── 토스트 (Lucian #435 포팅: 버튼 대신 toast(메시지, 종류)로 호출) ───────── */
 const toast = (function () {
@@ -559,7 +559,7 @@ const RES = { sd: [640, 480], hd: [1280, 720], fhd: [1920, 1080] };
 
 const state = { layout: 'strip', frame: '#ffffff', timer: 3, filter: 'none', bright: 100, shots: [], stickers: [], running: false, stop: false, stream: null };
 let config = { eventName: '', footer: '', requireCode: false };
-const gasUrl = () => (localStorage.getItem('fourcut_gas') || DEFAULT_GAS_URL || '').trim();
+const gasUrl = () => (localStorage.getItem('fourcut_gas') || DEFAULT_GAS_URL || '').trim().replace(/script\.google\.com\/a\/macros\/[^/]+\/s\//, 'script.google.com/macros/s/');
 
 /* ───────── 선택 칩 ───────── */
 document.querySelectorAll('.chips').forEach(function (g) {
