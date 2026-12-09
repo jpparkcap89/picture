@@ -288,7 +288,12 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:30px 0 40px}
           <div class="guide" id="guide"></div>
           <div class="cam-empty" id="camEmpty">
             <div><div class="big">📷</div><p style="margin:12px 0 14px;font-weight:700">카메라를 켜면 여기에 내 얼굴이 보여요</p>
-            <button class="btn btn-primary" id="startCam" type="button">📷 카메라 켜기</button></div>
+            <button class="btn btn-primary" id="startCam" type="button">📷 카메라 켜기</button>
+            <div id="photoMode" hidden style="margin-top:4px">
+              <button class="btn btn-primary" id="pickPhoto" type="button">📸 사진 찍기 (<span id="photoCount">0</span>/4)</button>
+              <p class="hint" id="photoHint" style="margin-top:10px">기기 카메라로 한 장씩 네 번 찍어요.</p>
+              <input type="file" id="photoIn" accept="image/*" capture="user" multiple hidden>
+            </div></div>
           </div>
           <div class="count" id="count" aria-live="assertive"></div>
           <div class="flash" id="flash"></div>
@@ -623,6 +628,7 @@ async function startCamera() {
     console.warn(err);
     const msg = err && err.name === 'NotAllowedError' ? '카메라 사용을 허락해 주세요 (주소창 옆 🔒 확인)' : err && err.name === 'NotFoundError' ? '연결된 카메라를 찾지 못했어요' : '카메라를 켜지 못했어요';
     toast(msg, 'err');
+    if (IN_GAS || (err && err.name === 'NotAllowedError')) photoMode(true);
   }
 }
 function stopCamera() { if (state.stream) { state.stream.getTracks().forEach(function (t) { t.stop(); }); state.stream = null; } }
@@ -659,8 +665,9 @@ function beep(freq, dur) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function setStep(n) { document.querySelectorAll('.step').forEach(function (s) { s.classList.toggle('on', Number(s.dataset.step) === n); }); }
 
-function capture() {
-  const vw = video.videoWidth, vh = video.videoHeight;
+function capture(src) {
+  src = src || video;
+  const vw = src.videoWidth || src.naturalWidth || src.width, vh = src.videoHeight || src.naturalHeight || src.height;
   if (!vw) return null;
   // 4:3 가운데 자르기
   let sw = vw, sh = vw * 3 / 4;
@@ -670,8 +677,8 @@ function capture() {
   const c = document.createElement('canvas'); c.width = W; c.height = Hh;
   const x = c.getContext('2d');
   x.filter = lookFilter();
-  if ($('#optMirror').checked) { x.translate(W, 0); x.scale(-1, 1); }
-  x.drawImage(video, sx, sy, sw, sh, 0, 0, W, Hh);
+  if (src === video && $('#optMirror').checked) { x.translate(W, 0); x.scale(-1, 1); }
+  x.drawImage(src, sx, sy, sw, sh, 0, 0, W, Hh);
   return c;
 }
 function drawSlots(cur) {
@@ -709,6 +716,28 @@ async function shoot() {
   if (state.stop || state.shots.length < 4) { backToSetup(); toast('촬영을 멈췄어요', 'info'); return; }
   showResult();
 }
+/* 사진 찍기 모드: 앱스 스크립트 단독 배포본처럼 실시간 카메라를 못 쓸 때 기기 카메라 앱으로 한 장씩 */
+function photoMode(on) {
+  $('#photoMode').hidden = !on; $('#startCam').style.display = on ? 'none' : '';
+  if (on) { $('#camEmpty').querySelector('p').textContent = '기기 카메라로 네 장을 찍어요'; $('#photoCount').textContent = state.shots.length; }
+}
+$('#pickPhoto').addEventListener('click', function () { if (state.shots.length >= 4) state.shots = []; $('#photoIn').click(); });
+$('#photoIn').addEventListener('change', async function () {
+  const files = [...this.files].filter(function (f) { return /^image\//.test(f.type); }); this.value = '';
+  if (state.shots.length === 0) state.stickers = [];
+  for (const f of files) {
+    if (state.shots.length >= 4) break;
+    const url = URL.createObjectURL(f);
+    try {
+      const im = new Image(); im.src = url; await im.decode();
+      const c = capture(im); if (c) state.shots.push(c);
+    } catch (e) { toast('사진을 읽지 못했어요', 'err'); }
+    URL.revokeObjectURL(url);
+  }
+  $('#photoCount').textContent = state.shots.length;
+  $('#photoHint').textContent = state.shots.length < 4 ? (4 - state.shots.length) + '장 더 찍어요.' : '네 장 완성!';
+  if (state.shots.length >= 4) showResult();
+});
 function backToSetup() { $('#shootPanel').hidden = true; $('#setupPanel').hidden = false; $('#stage').hidden = false; $('#resultScreen').hidden = true; setStep(1); }
 $('#startShoot').addEventListener('click', shoot);
 $('#stopShoot').addEventListener('click', function () { state.stop = true; });
@@ -756,7 +785,7 @@ function showResult() {
   toast('네컷 완성! 스티커로 꾸며 보세요 🎉');
 }
 $('#caption').addEventListener('input', render);
-$('#retake').addEventListener('click', function () { backToSetup(); $('#stage').scrollIntoView({ behavior: 'smooth' }); });
+$('#retake').addEventListener('click', function () { backToSetup(); if (!$('#photoMode').hidden) { state.shots = []; photoMode(true); $('#photoHint').textContent = '기기 카메라로 한 장씩 네 번 찍어요.'; } $('#stage').scrollIntoView({ behavior: 'smooth' }); });
 
 /* 스티커 */
 const stkBox = $('#stickers');
@@ -868,7 +897,10 @@ $('#saveGas').addEventListener('click', async function () {
   await loadConfig(v); $('#settings').close();
 });
 
-if (IN_GAS) $('#openSettings').style.display = 'none'; // 단독 배포본은 주소 설정이 필요 없어요
+if (IN_GAS) {
+  $('#openSettings').style.display = 'none'; // 단독 배포본은 주소 설정이 필요 없어요
+  photoMode(true); // 앱스 스크립트 화면은 실시간 카메라가 막혀 있어 기기 카메라로 찍어요
+}
 drawSlots(-1);
 loadConfig(gasUrl(), true);
 </script>
