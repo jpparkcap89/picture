@@ -444,6 +444,13 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:30px 0 40px}
     <label class="label" for="gasUrl">웹 앱 주소 (…/exec)</label>
     <input type="url" id="gasUrl" placeholder="https://script.google.com/macros/s/…/exec">
     <p class="hint"><span class="status-dot" id="gasDot"></span><span id="gasStatus">아직 연결하지 않았어요.</span></p>
+    <div id="shareBox" hidden style="margin-top:16px;padding:14px;border-radius:14px;background:rgba(255,255,255,.55)">
+      <strong style="display:block;font-size:14px;margin-bottom:6px">👩‍🏫 우리 반 학생용 링크</strong>
+      <p class="hint" style="margin:0 0 10px">이 링크(또는 QR)로 들어오면 학생 기기에서 따로 설정하지 않아도 선생님의 구글 시트·드라이브로 저장돼요.</p>
+      <div class="qr-wrap"><div id="shareQr" style="background:#fff;padding:8px;border-radius:12px"></div>
+        <div style="min-width:0"><a id="shareLink" href="#" target="_blank" rel="noopener" style="color:var(--primary);font-weight:700;word-break:break-all;font-size:13px"></a>
+        <button class="btn btn-glass" id="copyShare" type="button" style="margin-top:8px">📋 링크 복사</button></div></div>
+    </div>
     <div class="actions" style="margin-top:16px;justify-content:flex-end">
       <button class="btn btn-glass" value="cancel" type="submit">닫기</button>
       <button class="btn btn-glass" id="testGas" type="button">🔌 연결 확인</button>
@@ -458,8 +465,9 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:30px 0 40px}
 <script>
 /* ───────── 기본 설정 ─────────
    깃허브에 올릴 때 아래 주소를 채워 두면 모든 기기에서 바로 드라이브 업로드가 돼요.
-   비워 두면 ⚙️ 선생님 설정에서 기기마다 넣을 수 있어요. */
-const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbwN0xnPr2nWkQUZqui9sHBaCXtHAfPbzl617XcC1dbKGonn60JRm6F9Awr9VSdJnocPhg/exec';
+   비워 두면 ⚙️ 선생님 설정에서 기기마다 넣을 수 있어요.
+   여러 선생님이 함께 쓸 때는 비워 두고, 선생님마다 '학생용 링크'(…/?t=배포ID)를 나눠 주세요. */
+const DEFAULT_GAS_URL = '';
 
 /* ───────── 토스트 (Lucian #435 포팅: 버튼 대신 toast(메시지, 종류)로 호출) ───────── */
 const toast = (function () {
@@ -570,7 +578,22 @@ const IN_GAS = typeof google !== 'undefined' && !!(google.script && google.scrip
 function gasCall(fn, arg) {
   return new Promise(function (resolve, reject) { google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[fn](arg); });
 }
-const gasUrl = () => IN_GAS ? 'gas' : (localStorage.getItem('fourcut_gas') || DEFAULT_GAS_URL || '').trim().replace(/script\.google\.com\/a\/macros\/[^/]+\/s\//, 'script.google.com/macros/s/');
+/* 여러 선생님이 함께 쓰기: 주소 뒤 ?t=배포ID 가 있으면 그 선생님의 구글 시트·드라이브로 연결해요 */
+const gasId = u => { const m = /\/s\/([A-Za-z0-9_-]{20,})\/exec/.exec(u || ''); return m ? m[1] : ''; };
+const toGasUrl = id => 'https://script.google.com/macros/s/' + id + '/exec';
+const studentLink = u => { const id = gasId(u); return id ? location.origin + location.pathname + '?t=' + id : ''; };
+(function () {
+  if (typeof google !== 'undefined' && google.script) return;
+  const t = new URLSearchParams(location.search).get('t');
+  if (t && /^[A-Za-z0-9_-]{20,}$/.test(t)) { try { localStorage.setItem('fourcut_gas', toGasUrl(t)); } catch (e) {} }
+})();
+const gasUrl = () => {
+  if (IN_GAS) return 'gas';
+  const t = new URLSearchParams(location.search).get('t');
+  if (t && /^[A-Za-z0-9_-]{20,}$/.test(t)) return toGasUrl(t);
+  let v = ''; try { v = localStorage.getItem('fourcut_gas') || ''; } catch (e) {}
+  return (v || DEFAULT_GAS_URL || '').trim().replace(/script\.google\.com\/a\/macros\/[^/]+\/s\//, 'script.google.com/macros/s/');
+};
 
 /* ───────── 선택 칩 ───────── */
 document.querySelectorAll('.chips').forEach(function (g) {
@@ -881,6 +904,7 @@ async function loadConfig(url, quiet) {
     $('#codeField').hidden = !config.requireCode;
     dot.className = 'status-dot ok'; st.textContent = '연결됐어요 · ' + (config.eventName || '설정 시트 확인 완료');
     if (!quiet) toast('구글 시트와 연결됐어요');
+    showShare(url);
     return true;
   } catch (e) {
     dot.className = 'status-dot err'; st.textContent = '연결하지 못했어요. 주소와 배포 권한(모든 사용자)을 확인해 주세요.';
@@ -888,13 +912,29 @@ async function loadConfig(url, quiet) {
     return false;
   }
 }
-$('#openSettings').addEventListener('click', function () { $('#gasUrl').value = gasUrl(); $('#settings').showModal(); });
+function showShare(url) {
+  const link = IN_GAS ? '' : studentLink(url), box = $('#shareBox');
+  box.hidden = !link; if (!link) return;
+  $('#shareLink').href = link; $('#shareLink').textContent = link;
+  const q = $('#shareQr'); q.innerHTML = '';
+  if (window.QRCode) new QRCode(q, { text: link, width: 124, height: 124, correctLevel: QRCode.CorrectLevel.M }); else q.hidden = true;
+}
+$('#copyShare').addEventListener('click', async function () {
+  try { await navigator.clipboard.writeText($('#shareLink').href); toast('학생용 링크를 복사했어요'); }
+  catch (e) { toast('복사하지 못했어요. 링크를 길게 눌러 복사해 주세요', 'err'); }
+});
+$('#gasUrl').addEventListener('input', function () { $('#shareBox').hidden = true; });
+$('#openSettings').addEventListener('click', function () { const u = gasUrl(); $('#gasUrl').value = u; showShare(u); $('#settings').showModal(); });
 $('#testGas').addEventListener('click', function () { loadConfig($('#gasUrl').value.trim()); });
 $('#saveGas').addEventListener('click', async function () {
   const v = $('#gasUrl').value.trim();
   if (v && !/^https:\/\/script\.google\.com\/(a\/macros\/[^/]+|macros)\/s\/.+\/exec/.test(v)) { toast('…/exec 로 끝나는 웹 앱 주소를 넣어 주세요', 'err'); return; }
   if (v) localStorage.setItem('fourcut_gas', v); else localStorage.removeItem('fourcut_gas');
-  await loadConfig(v); $('#settings').close();
+  // 다른 선생님 링크(?t=)로 들어온 기기에서 주소를 바꾸면, 주소창의 ?t= 도 함께 바꿔요
+  const q = new URLSearchParams(location.search), id = gasId(v);
+  if (q.has('t') || id) { if (id) q.set('t', id); else q.delete('t'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); }
+  const ok = await loadConfig(v);
+  if (!(ok && v)) $('#settings').close(); else toast('아래 학생용 링크를 반 학생들에게 나눠 주세요', 'info');
 });
 
 if (IN_GAS) {
