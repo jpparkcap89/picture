@@ -400,6 +400,7 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:30px 0 40px}
           <input type="text" id="caption" maxlength="24" placeholder="예) 3학년 2반 최고!">
         </div>
         <div class="actions">
+          <button class="btn btn-glass" id="randomStk" type="button">🎲 스티커 랜덤</button>
           <button class="btn btn-glass" id="clearStk" type="button">🧽 스티커 지우기</button>
           <button class="btn btn-glass" id="retake" type="button">↺ 다시 찍기</button>
         </div>
@@ -764,6 +765,21 @@ STICKERS.forEach(function (e) {
   stkBox.appendChild(b);
 });
 $('#clearStk').addEventListener('click', function () { state.stickers = []; render(); });
+/* 스티커 랜덤: 칸마다 얼굴을 가리지 않게 구석에 1~2개씩, 누를 때마다 새로 섞여요 */
+$('#randomStk').addEventListener('click', function () {
+  const s = spec(); const size = state.layout === 'grid' ? 110 : 96;
+  const pick = STICKERS.slice().sort(function () { return Math.random() - 0.5; });
+  const corners = [[0.16, 0.18], [0.84, 0.18], [0.16, 0.82], [0.84, 0.82]];
+  let n = 0; state.stickers = [];
+  s.cells.forEach(function (c) {
+    const cs = corners.slice().sort(function () { return Math.random() - 0.5; }).slice(0, 1 + Math.floor(Math.random() * 2));
+    cs.forEach(function (k) {
+      const j = (Math.random() - 0.5) * 0.08;
+      state.stickers.push({ e: pick[n++ % pick.length], x: c[0] + s.w * (k[0] + j), y: c[1] + s.h * (k[1] + j), size: Math.round(size * (0.8 + Math.random() * 0.35)) });
+    });
+  });
+  render();
+});
 function toCanvas(e) { const r = out.getBoundingClientRect(); return { x: (e.clientX - r.left) * out.width / r.width, y: (e.clientY - r.top) * out.height / r.height }; }
 function hit(p) { for (let i = state.stickers.length - 1; i >= 0; i--) { const k = state.stickers[i]; if (Math.abs(p.x - k.x) < k.size * .6 && Math.abs(p.y - k.y) < k.size * .6) return i; } return -1; }
 let drag = null, lastTap = { t: 0, i: -1 };
