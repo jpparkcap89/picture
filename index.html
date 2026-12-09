@@ -560,7 +560,12 @@ const RES = { sd: [640, 480], hd: [1280, 720], fhd: [1920, 1080] };
 
 const state = { layout: 'strip', frame: '#ffffff', timer: 3, filter: 'none', bright: 100, shots: [], stickers: [], running: false, stop: false, stream: null };
 let config = { eventName: '', footer: '', requireCode: false };
-const gasUrl = () => (localStorage.getItem('fourcut_gas') || DEFAULT_GAS_URL || '').trim().replace(/script\.google\.com\/a\/macros\/[^/]+\/s\//, 'script.google.com/macros/s/');
+/* 앱스 스크립트 웹 앱 안에서 열렸는지 (구글 시트·앱스 스크립트 단독 배포본) */
+const IN_GAS = typeof google !== 'undefined' && !!(google.script && google.script.run);
+function gasCall(fn, arg) {
+  return new Promise(function (resolve, reject) { google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[fn](arg); });
+}
+const gasUrl = () => IN_GAS ? 'gas' : (localStorage.getItem('fourcut_gas') || DEFAULT_GAS_URL || '').trim().replace(/script\.google\.com\/a\/macros\/[^/]+\/s\//, 'script.google.com/macros/s/');
 
 /* ───────── 선택 칩 ───────── */
 document.querySelectorAll('.chips').forEach(function (g) {
@@ -814,8 +819,9 @@ $('#upload').addEventListener('click', async function () {
       layout: state.layout === 'grid' ? '2×2' : '세로', frame: state.frame, caption: $('#caption').value.trim(),
       code: $('#uploadCode').value.trim()
     });
-    const res = await fetch(url, { method: 'POST', body: body, headers: { 'Content-Type': 'text/plain;charset=utf-8' } });
-    const j = await res.json();
+    let j;
+    if (IN_GAS) j = await gasCall('uploadPhoto', JSON.parse(body));
+    else { const res = await fetch(url, { method: 'POST', body: body, headers: { 'Content-Type': 'text/plain;charset=utf-8' } }); j = await res.json(); }
     if (!j.ok) throw new Error(j.error || '업로드 실패');
     $('#uploadHint').textContent = '✅ 드라이브에 저장했어요.';
     showQR(j.url);
@@ -838,8 +844,9 @@ async function loadConfig(url, quiet) {
   const dot = $('#gasDot'), st = $('#gasStatus');
   if (!url) { dot.className = 'status-dot'; st.textContent = '아직 연결하지 않았어요. 사진은 이 기기에 저장할 수 있어요.'; return false; }
   try {
-    const r = await fetch(url + (url.includes('?') ? '&' : '?') + 'action=config');
-    const j = await r.json(); if (!j.ok) throw new Error(j.error || '설정을 못 읽었어요');
+    let j;
+    if (IN_GAS) j = await gasCall('getConfig');
+    else { const r = await fetch(url + (url.includes('?') ? '&' : '?') + 'action=config'); j = await r.json(); } if (!j.ok) throw new Error(j.error || '설정을 못 읽었어요');
     config = { eventName: j.eventName || '', footer: j.footer || '', requireCode: !!j.requireCode };
     if (config.eventName) $('#eventName').textContent = config.eventName;
     $('#codeField').hidden = !config.requireCode;
@@ -861,6 +868,7 @@ $('#saveGas').addEventListener('click', async function () {
   await loadConfig(v); $('#settings').close();
 });
 
+if (IN_GAS) $('#openSettings').style.display = 'none'; // 단독 배포본은 주소 설정이 필요 없어요
 drawSlots(-1);
 loadConfig(gasUrl(), true);
 </script>
