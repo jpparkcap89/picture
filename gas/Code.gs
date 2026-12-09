@@ -13,10 +13,13 @@
 const SHEET_SETTINGS = '설정';
 const SHEET_LOG = '기록';
 const MAX_BYTES = 15 * 1024 * 1024; // 사진 한 장 최대 15MB
+// '인생 네컷' 구글 시트 ID (독립형 스크립트에서도 이 시트를 씁니다)
+const SHEET_ID = '1IMlUiYbTqjbAewd2_KHa_-R3T3pO8Ktv1o4_bGHrOzk';
+function ss_() { return SpreadsheetApp.openById(SHEET_ID); }
 
 /** 처음 한 번 실행: 시트와 드라이브 폴더를 만들어요 */
 function setup() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = ss_();
 
   let set = ss.getSheetByName(SHEET_SETTINGS);
   if (!set) {
@@ -106,7 +109,7 @@ function doPost(e) {
     }
 
     const url = file.getUrl();
-    SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_LOG).appendRow([
+    ss_().getSheetByName(SHEET_LOG).appendRow([
       new Date(), clean_(data.className, 20), clean_(data.who, 20), clean_(data.layout, 10),
       clean_(data.frame, 10), clean_(data.caption, 40), fileName, url, file.getId()
     ]);
@@ -121,7 +124,7 @@ function doPost(e) {
 
 /* ───────── 도우미 ───────── */
 function getSettings_() {
-  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_SETTINGS);
+  const sh = ss_().getSheetByName(SHEET_SETTINGS);
   if (!sh) throw new Error('setup 함수를 먼저 실행해 주세요');
   const rows = sh.getDataRange().getValues();
   const out = {};
